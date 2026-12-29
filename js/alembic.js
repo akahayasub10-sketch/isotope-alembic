@@ -17,6 +17,11 @@ export class AlembicMachine {
     this.purity = GAME_CONFIG.gameplay.initialPurity;
     this.levelIndex = 0;
     this.dropsCollected = 0;
+    this.combo = 0;
+  }
+
+  getComboMultiplier() {
+    return 1 + Math.floor(this.combo / 3) * 0.5;
   }
 
   getCurrentLevel() {
@@ -28,7 +33,12 @@ export class AlembicMachine {
     this.dropsCollected = 0;
     this.isotopes = [];
     this.elixirDrops = [];
+    this.hazardTrails = [];
     this.spawnTimer = 0;
+    for (const path of this.pathways) {
+      path.x = path.baseX;
+      path.y = path.baseY;
+    }
   }
 
   rotateValve(deltaAngle) {
@@ -94,13 +104,16 @@ export class AlembicMachine {
   }
 
   update(dt) {
-    const events = { scoreDelta: 0, stabilityDelta: 0 };
+    const events = { scoreDelta: 0, stabilityDelta: 0, timeDelta: 0 };
+    const currentLevel = this.getCurrentLevel();
 
-    // Move condensation units horizontally and vertically within the arena
-    for (const path of this.pathways) {
-      path.phase += dt;
-      path.x = path.baseX + Math.sin(path.phase * path.speedX) * path.moveX;
-      path.y = path.baseY + Math.cos(path.phase * path.speedY) * path.moveY;
+    // Move condensation units horizontally and vertically when enabled for the level
+    if (currentLevel.movingTargets) {
+      for (const path of this.pathways) {
+        path.phase += dt;
+        path.x = path.baseX + Math.sin(path.phase * path.speedX) * path.moveX;
+        path.y = path.baseY + Math.cos(path.phase * path.speedY) * path.moveY;
+      }
     }
 
     this.spawnTimer += dt;
@@ -115,7 +128,7 @@ export class AlembicMachine {
       if (iso.trail.length > 8) {
         iso.trail.shift();
       }
-      if (iso.stage === "guided" && Math.random() < 0.18) {
+      if (currentLevel.enableTrails && iso.stage === "guided" && Math.random() < 0.18) {
         this.hazardTrails.push({
           x: iso.x,
           y: iso.y,
@@ -150,7 +163,10 @@ export class AlembicMachine {
         this.dropsCollected += 1;
         const tempBonus = this.isOptimalTemp() ? 1.5 : 1.0;
         const purityMultiplier = this.purity / 100;
-        events.scoreDelta += Math.round(GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier);
+        const comboMultiplier = this.getComboMultiplier();
+        events.scoreDelta += Math.round(
+          GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier * comboMultiplier
+        );
         this.spawnBurst(drop.x, drop.targetY, drop.color, 8);
       }
     }
@@ -221,6 +237,7 @@ export class AlembicMachine {
         const tdy = iso.y - trail.y;
         if (Math.hypot(tdx, tdy) <= iso.radius + trail.radius) {
           iso.stage = "done";
+          this.combo = 0;
           this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 10);
           events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty * 0.6);
           this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.isotopeCritical, 10);
@@ -237,6 +254,8 @@ export class AlembicMachine {
         if (dist <= path.radius + iso.radius) {
           iso.stage = "done";
           if (iso.type === path.id) {
+            this.combo += 1;
+            events.timeDelta += GAME_CONFIG.gameplay.cleanPassTimeBonus;
             this.purity = Math.min(100, this.purity + 2);
             this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 4);
             this.elixirDrops.push({
@@ -249,6 +268,7 @@ export class AlembicMachine {
             });
             this.spawnBurst(path.x, path.y, path.color, 14);
           } else {
+            this.combo = 0;
             this.purity = Math.max(10, this.purity - 12);
             this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
             events.stabilityDelta -= GAME_CONFIG.gameplay.stabilityPenalty;
@@ -262,6 +282,7 @@ export class AlembicMachine {
       const { width, height } = GAME_CONFIG.canvas;
       if (iso.x < -20 || iso.x > width + 20 || iso.y < -20 || iso.y > height + 20) {
         iso.stage = "done";
+        this.combo = 0;
         this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
         events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty / 2);
       }

@@ -6,6 +6,8 @@ const ctx = canvas.getContext("2d");
 
 const levelEl = document.getElementById("hud-level");
 const scoreEl = document.getElementById("hud-score");
+const comboEl = document.getElementById("hud-combo");
+const timeEl = document.getElementById("hud-time");
 const purityEl = document.getElementById("hud-purity");
 const tempEl = document.getElementById("hud-temp");
 const stabilityEl = document.getElementById("hud-stability");
@@ -17,8 +19,11 @@ const state = {
   paused: false,
   levelComplete: false,
   gameOver: false,
+  gameOverReason: "",
+  lastTimeBonus: 0,
   score: GAME_CONFIG.gameplay.initialScore,
   stability: GAME_CONFIG.gameplay.initialStability,
+  timeRemaining: alembic.getCurrentLevel().timeLimit,
   elapsedTime: 0,
   keys: new Set(),
 };
@@ -64,16 +69,20 @@ function bindInput() {
 function advanceLevel() {
   state.levelComplete = false;
   alembic.setLevel(alembic.levelIndex + 1);
+  state.timeRemaining = alembic.getCurrentLevel().timeLimit;
 }
 
 function restartGame() {
   state.gameOver = false;
+  state.gameOverReason = "";
   state.levelComplete = false;
   state.score = GAME_CONFIG.gameplay.initialScore;
   state.stability = GAME_CONFIG.gameplay.initialStability;
   alembic.temperature = GAME_CONFIG.gameplay.initialTemp;
   alembic.purity = GAME_CONFIG.gameplay.initialPurity;
+  alembic.combo = 0;
   alembic.setLevel(0);
+  state.timeRemaining = alembic.getCurrentLevel().timeLimit;
 }
 
 function update(dt) {
@@ -96,13 +105,23 @@ function update(dt) {
   const events = alembic.update(dt);
   state.score = Math.max(0, state.score + events.scoreDelta);
   state.stability = Math.max(0, Math.min(100, state.stability + events.stabilityDelta));
+  state.timeRemaining = Math.max(0, state.timeRemaining - dt + events.timeDelta);
 
   if (alembic.temperature >= GAME_CONFIG.gameplay.maxTemp || state.stability <= 0) {
     state.gameOver = true;
+    state.gameOverReason = "FLASK FAILURE: OVERHEATED";
+    return;
+  }
+
+  if (state.timeRemaining <= 0) {
+    state.gameOver = true;
+    state.gameOverReason = "TIME EXPIRED";
     return;
   }
 
   if (alembic.dropsCollected >= alembic.getCurrentLevel().targetDrops) {
+    state.lastTimeBonus = Math.round(state.timeRemaining * GAME_CONFIG.gameplay.timeBonusPerSecond);
+    state.score += state.lastTimeBonus;
     state.levelComplete = true;
   }
 }
@@ -137,7 +156,7 @@ function drawOverlay() {
     ctx.fillStyle = GAME_CONFIG.colors.isotopeCritical;
     ctx.font = "bold 34px 'Courier New', monospace";
     ctx.textAlign = "center";
-    ctx.fillText("FLASK FAILURE: OVERHEATED", width / 2, height / 2 - 20);
+    ctx.fillText(state.gameOverReason || "FLASK FAILURE", width / 2, height / 2 - 20);
 
     ctx.fillStyle = GAME_CONFIG.colors.text;
     ctx.font = "18px 'Courier New', monospace";
@@ -174,12 +193,17 @@ function drawOverlay() {
 
     ctx.fillStyle = GAME_CONFIG.colors.isotopeVolatile;
     ctx.font = "18px 'Courier New', monospace";
-    ctx.fillText(`SCORE: ${state.score}`, width / 2, height / 2 + 12);
+    ctx.fillText(
+      `SCORE: ${state.score}  |  TIME BONUS: +${state.lastTimeBonus}`,
+      width / 2,
+      height / 2 + 12
+    );
 
     ctx.fillStyle = GAME_CONFIG.colors.text;
     ctx.font = "16px 'Courier New', monospace";
+    const nextLevelNum = alembic.levelIndex + 2;
     ctx.fillText(
-      hasNext ? "Press [SPACE] to start LEVEL 2" : "ALL LEVELS COMPLETE!",
+      hasNext ? `Press [SPACE] to start LEVEL ${nextLevelNum}` : "ALL LEVELS COMPLETE!",
       width / 2,
       height / 2 + 48
     );
@@ -212,6 +236,8 @@ function render() {
   const currentLevel = alembic.getCurrentLevel();
   levelEl.textContent = `${currentLevel.level} (${alembic.dropsCollected}/${currentLevel.targetDrops})`;
   scoreEl.textContent = String(state.score).padStart(6, "0");
+  comboEl.textContent = `x${alembic.getComboMultiplier().toFixed(1)}`;
+  timeEl.textContent = `${Math.ceil(state.timeRemaining)}s`;
   purityEl.textContent = `${Math.round(alembic.purity)}%`;
   tempEl.textContent = `${Math.round(alembic.temperature)}°C`;
   tempEl.style.color =
