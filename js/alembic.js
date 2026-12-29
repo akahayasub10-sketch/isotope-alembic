@@ -7,6 +7,7 @@ export class AlembicMachine {
   constructor() {
     this.layout = GAME_CONFIG.alembicLayout;
     this.pathways = GAME_CONFIG.pathways.map((p) => ({ ...p }));
+    this.rings = GAME_CONFIG.alembicLayout.cyclotronRings.map((r) => ({ ...r }));
     this.isotopes = [];
     this.elixirDrops = [];
     this.hazardTrails = [];
@@ -106,6 +107,11 @@ export class AlembicMachine {
   update(dt) {
     const events = { scoreDelta: 0, stabilityDelta: 0, timeDelta: 0 };
     const currentLevel = this.getCurrentLevel();
+
+    // Rotate cyclotron containment rings
+    for (const ring of this.rings) {
+      ring.angle += ring.rotSpeed * dt;
+    }
 
     // Move condensation units horizontally and vertically when enabled for the level
     if (currentLevel.movingTargets) {
@@ -228,6 +234,25 @@ export class AlembicMachine {
         }
       }
 
+      // Check collision with cyclotron containment ring boundaries
+      const rdx = iso.x - chamberCx;
+      const rdy = iso.y - chamberCy;
+      const rDist = Math.hypot(rdx, rdy);
+      const rAngle = Math.atan2(rdy, rdx);
+
+      for (const ring of this.rings) {
+        if (Math.abs(rDist - ring.radius) <= iso.radius + ring.thickness * 0.5) {
+          if (!this.isInsideRingGate(rAngle, ring)) {
+            iso.stage = "done";
+            this.combo = 0;
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 7);
+            events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty * 0.5);
+            this.spawnBurst(iso.x, iso.y, ring.color, 10);
+            return;
+          }
+        }
+      }
+
       // Check collision with decaying hazard trails
       for (const trail of this.hazardTrails) {
         if (trail.life > trail.maxLife * 0.8) {
@@ -289,14 +314,45 @@ export class AlembicMachine {
     }
   }
 
+  isInsideRingGate(angle, ring) {
+    const sector = (Math.PI * 2) / ring.gateCount;
+    const norm = ((angle - ring.angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const inSector = norm % sector;
+    return inSector <= ring.gapSize;
+  }
+
   draw(ctx, elapsedTime) {
     this.drawFlask(ctx, elapsedTime);
+    this.drawCyclotronRings(ctx);
     this.drawHazardTrails(ctx, elapsedTime);
     this.drawVaporChamber(ctx);
     this.drawPathways(ctx);
     this.drawElixirDrops(ctx);
     this.drawEffects(ctx);
     this.drawIsotopes(ctx);
+  }
+
+  drawCyclotronRings(ctx) {
+    const { vaporChamber } = this.layout;
+    const cx = vaporChamber.x;
+    const cy = vaporChamber.y + vaporChamber.height * 0.5;
+
+    for (const ring of this.rings) {
+      const sector = (Math.PI * 2) / ring.gateCount;
+      ctx.save();
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = ring.thickness;
+      ctx.lineCap = "round";
+
+      for (let i = 0; i < ring.gateCount; i++) {
+        const start = ring.angle + i * sector + ring.gapSize;
+        const end = ring.angle + (i + 1) * sector;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.radius, start, end);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   drawHazardTrails(ctx, elapsedTime) {

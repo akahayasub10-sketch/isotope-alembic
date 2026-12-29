@@ -89,6 +89,10 @@ export const GAME_CONFIG = {
       { id: "center", offsetY: 0, waveAmp: 5, waveFreq: 0.9 },
       { id: "lower", offsetY: 42, waveAmp: 8, waveFreq: 1.2 },
     ],
+    cyclotronRings: [
+      { radius: 135, thickness: 6, rotSpeed: 0.35, angle: 0, gapSize: 0.7, gateCount: 3, color: "#1a7a68" },
+      { radius: 205, thickness: 6, rotSpeed: -0.25, angle: 1.1, gapSize: 0.65, gateCount: 3, color: "#29f0b5" },
+    ],
     condensationOutlet: {
       startX: 560,
       startY: 220,
