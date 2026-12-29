@@ -61,7 +61,7 @@ function bindInput() {
     if (key === " " && state.levelComplete) {
       advanceLevel();
     }
-    if (key === "r" && state.gameOver) {
+    if (key === "r" && (state.gameOver || (state.levelComplete && alembic.levelIndex + 1 >= GAME_CONFIG.levels.length))) {
       restartGame();
     }
   });
@@ -225,7 +225,11 @@ function drawOverlay() {
     ctx.fillStyle = GAME_CONFIG.colors.alembicCore;
     ctx.font = "bold 30px 'Courier New', monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`LEVEL ${current.level} COMPLETE!`, width / 2, height / 2 - 24);
+    ctx.fillText(
+      hasNext ? `LEVEL ${current.level} COMPLETE!` : "ISOTOPE MASTER: VICTORY!",
+      width / 2,
+      height / 2 - 24
+    );
 
     ctx.fillStyle = GAME_CONFIG.colors.isotopeVolatile;
     ctx.font = "18px 'Courier New', monospace";
@@ -248,7 +252,7 @@ function drawOverlay() {
     ctx.font = "16px 'Courier New', monospace";
     const nextLevelNum = alembic.levelIndex + 2;
     ctx.fillText(
-      hasNext ? `Press [SPACE] to start LEVEL ${nextLevelNum}` : "ALL LEVELS COMPLETE!",
+      hasNext ? `Press [SPACE] to start LEVEL ${nextLevelNum}` : "ALL OBJECTIVES COMPLETE! Press [R] to Restart",
       width / 2,
       height / 2 + 70
     );
