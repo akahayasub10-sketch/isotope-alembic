@@ -10,6 +10,7 @@ const comboEl = document.getElementById("hud-combo");
 const timeEl = document.getElementById("hud-time");
 const purityEl = document.getElementById("hud-purity");
 const tempEl = document.getElementById("hud-temp");
+const coolingEl = document.getElementById("hud-cooling");
 const stabilityEl = document.getElementById("hud-stability");
 
 const alembic = new AlembicMachine();
@@ -50,6 +51,12 @@ function bindInput() {
     }
     if (key === "2") {
       alembic.switchUnit(1);
+    }
+    if (key === "3") {
+      alembic.switchUnit(2);
+    }
+    if (key === "c") {
+      alembic.activateCooling();
     }
     if (key === " " && state.levelComplete) {
       advanceLevel();
@@ -223,7 +230,7 @@ function drawOverlay() {
     ctx.fillStyle = GAME_CONFIG.colors.isotopeStable;
     ctx.font = "15px 'Courier New', monospace";
     ctx.fillText(
-      `PURITY: ${Math.round(alembic.purity)}%  |  MAX COMBO: ${alembic.maxCombo}`,
+      `PURITY: ${Math.round(alembic.purity)}%  |  MAX COMBO: ${alembic.maxCombo}  |  SURVIVAL: ${Math.round(alembic.totalSurvivalTime)}s`,
       width / 2,
       height / 2 + 36
     );
@@ -273,6 +280,10 @@ function render() {
     alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp
       ? GAME_CONFIG.colors.isotopeCritical
       : "";
+  coolingEl.textContent =
+    alembic.coolingCooldownTimer > 0
+      ? `${alembic.coolingUsesLeft} (${Math.ceil(alembic.coolingCooldownTimer)}s)`
+      : `${alembic.coolingUsesLeft} (READY)`;
   stabilityEl.textContent = `${state.stability}%`;
 }
 

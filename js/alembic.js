@@ -25,6 +25,22 @@ export class AlembicMachine {
     this.lastUnitIndex = -1;
     this.timeSinceLastProcess = 99;
     this.overheatEventTimer = 0;
+    this.coolingUsesLeft = GAME_CONFIG.gameplay.maxCoolingUses;
+    this.coolingCooldownTimer = 0;
+    this.totalSurvivalTime = 0;
+  }
+
+  activateCooling() {
+    if (this.coolingUsesLeft <= 0 || this.coolingCooldownTimer > 0) {
+      return false;
+    }
+    this.coolingUsesLeft -= 1;
+    this.coolingCooldownTimer = GAME_CONFIG.gameplay.coolingCooldown;
+    this.temperature = Math.max(20, this.temperature - GAME_CONFIG.gameplay.coolingAmount);
+    this.overheatEventTimer = 0;
+    const { flask } = this.layout;
+    this.spawnBurst(flask.x, flask.y, GAME_CONFIG.colors.isotopeStable, 16);
+    return true;
   }
 
   switchUnit(index = null) {
@@ -54,6 +70,26 @@ export class AlembicMachine {
     this.elixirDrops = [];
     this.hazardTrails = [];
     this.spawnTimer = 0;
+    this.coolingUsesLeft = GAME_CONFIG.gameplay.maxCoolingUses;
+    this.coolingCooldownTimer = 0;
+
+    const currentLevel = this.getCurrentLevel();
+    if (currentLevel.masterArena) {
+      this.units = [
+        { id: 0, label: "UNIT 1", x: 450, y: 245, angle: -0.35 },
+        { id: 1, label: "UNIT 2", x: 450, y: 305, angle: 0 },
+        { id: 2, label: "UNIT 3", x: 450, y: 365, angle: 0.35 },
+      ];
+      this.rings = [
+        ...GAME_CONFIG.alembicLayout.cyclotronRings.map((r) => ({ ...r })),
+        { radius: 265, thickness: 6, rotSpeed: 0.45, angle: 0.5, gapSize: 0.52, gateCount: 3, color: "#ffb84d" },
+      ];
+    } else {
+      this.units = GAME_CONFIG.alembicLayout.alembicUnits.map((u) => ({ ...u }));
+      this.rings = GAME_CONFIG.alembicLayout.cyclotronRings.map((r) => ({ ...r }));
+    }
+    this.activeUnitIndex = Math.min(this.activeUnitIndex, this.units.length - 1);
+
     for (const path of this.pathways) {
       path.x = path.baseX;
       path.y = path.baseY;
@@ -127,6 +163,8 @@ export class AlembicMachine {
     const currentLevel = this.getCurrentLevel();
     this.timeSinceLastProcess += dt;
     this.overheatEventTimer = Math.max(0, this.overheatEventTimer - dt);
+    this.coolingCooldownTimer = Math.max(0, this.coolingCooldownTimer - dt);
+    this.totalSurvivalTime += dt;
 
     // Rotate cyclotron containment rings
     for (const ring of this.rings) {
