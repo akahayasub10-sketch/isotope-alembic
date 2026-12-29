@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from "./config.js";
+import { AlembicMachine } from "./alembic.js";
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -6,12 +7,13 @@ const ctx = canvas.getContext("2d");
 const scoreEl = document.getElementById("hud-score");
 const stabilityEl = document.getElementById("hud-stability");
 
+const alembic = new AlembicMachine();
+
 const state = {
   running: true,
   paused: false,
   score: GAME_CONFIG.gameplay.initialScore,
   stability: GAME_CONFIG.gameplay.initialStability,
-  alembicAngle: 0,
   elapsedTime: 0,
   keys: new Set(),
 };
@@ -47,11 +49,13 @@ function update(dt) {
   const rotateRight = state.keys.has("d") || state.keys.has("arrowright");
 
   if (rotateLeft) {
-    state.alembicAngle -= GAME_CONFIG.gameplay.rotationSpeedRad * dt;
+    alembic.rotateValve(-GAME_CONFIG.gameplay.rotationSpeedRad * dt);
   }
   if (rotateRight) {
-    state.alembicAngle += GAME_CONFIG.gameplay.rotationSpeedRad * dt;
+    alembic.rotateValve(GAME_CONFIG.gameplay.rotationSpeedRad * dt);
   }
+
+  alembic.update(dt);
 }
 
 function drawGrid() {
@@ -72,42 +76,6 @@ function drawGrid() {
   }
 
   ctx.stroke();
-}
-
-function drawAlembic() {
-  const cx = GAME_CONFIG.canvas.width / 2;
-  const cy = GAME_CONFIG.canvas.height / 2;
-  const radius = GAME_CONFIG.gameplay.alembicRadius;
-  const pulse = Math.sin(state.elapsedTime * 3) * 4;
-
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(state.alembicAngle);
-
-  // Outer containment ring
-  ctx.strokeStyle = GAME_CONFIG.colors.alembicRing;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius + pulse, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Inner core
-  ctx.strokeStyle = GAME_CONFIG.colors.alembicCore;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.62, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Directional nozzle indicator
-  ctx.fillStyle = GAME_CONFIG.colors.isotopeVolatile;
-  ctx.beginPath();
-  ctx.moveTo(radius + 14, 0);
-  ctx.lineTo(radius - 4, -8);
-  ctx.lineTo(radius - 4, 8);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.restore();
 }
 
 function drawOverlay() {
@@ -132,7 +100,7 @@ function render() {
   ctx.fillRect(0, 0, width, height);
 
   drawGrid();
-  drawAlembic();
+  alembic.draw(ctx, state.elapsedTime);
   drawOverlay();
 
   scoreEl.textContent = String(state.score).padStart(6, "0");
