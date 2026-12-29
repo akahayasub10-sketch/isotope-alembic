@@ -6,13 +6,22 @@ const ISOTOPE_TYPES = ["stable", "volatile", "critical"];
 export class AlembicMachine {
   constructor() {
     this.layout = GAME_CONFIG.alembicLayout;
+    this.pathways = GAME_CONFIG.pathways;
     this.isotopes = [];
+    this.effects = [];
     this.spawnTimer = 0;
     this.valveAngle = 0;
   }
 
   rotateValve(deltaAngle) {
     this.valveAngle += deltaAngle;
+  }
+
+  aimAt(targetX, targetY) {
+    const { vaporChamber } = this.layout;
+    const cx = vaporChamber.x;
+    const cy = vaporChamber.y + vaporChamber.height * 0.5;
+    this.valveAngle = Math.atan2(targetY - cy, targetX - cx);
   }
 
   spawnIsotope() {
@@ -25,17 +34,38 @@ export class AlembicMachine {
 
     this.isotopes.push({
       type,
-      stage: "flask", // "flask" -> "vapor" -> "condenser" -> "done"
+      stage: "flask", // "flask" -> "chamber" -> "guided" -> "done"
       progress: 0,
-      speed: 0.28 + Math.random() * 0.14,
-      x: flask.x + (Math.random() - 0.5) * 32,
+      x: flask.x + (Math.random() - 0.5) * 24,
       y: flask.y + 16,
-      radius: 8,
+      vx: 0,
+      vy: 0,
+      radius: 9,
       phase: Math.random() * Math.PI * 2,
+      trail: [],
     });
   }
 
+  spawnBurst(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.3;
+      const speed = 50 + Math.random() * 90;
+      this.effects.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 0.45,
+        maxLife: 0.45,
+        color,
+        radius: 3 + Math.random() * 2,
+      });
+    }
+  }
+
   update(dt) {
+    const events = { scoreDelta: 0, stabilityDelta: 0 };
+
     this.spawnTimer += dt;
     if (this.spawnTimer >= GAME_CONFIG.gameplay.isotopeSpawnInterval) {
       this.spawnTimer = 0;
@@ -44,53 +74,71 @@ export class AlembicMachine {
 
     for (const iso of this.isotopes) {
       iso.phase += dt * 4;
-      iso.progress += iso.speed * dt;
-      this.updateIsotopePosition(iso);
+      iso.trail.push({ x: iso.x, y: iso.y });
+      if (iso.trail.length > 8) {
+        iso.trail.shift();
+      }
+      this.updateIsotope(iso, dt, events);
+    }
+
+    for (const fx of this.effects) {
+      fx.x += fx.vx * dt;
+      fx.y += fx.vy * dt;
+      fx.life -= dt;
     }
 
     this.isotopes = this.isotopes.filter((iso) => iso.stage !== "done");
+    this.effects = this.effects.filter((fx) => fx.life > 0);
+
+    return events;
   }
 
-  updateIsotopePosition(iso) {
-    const { flask, vaporChamber, condensationOutlet } = this.layout;
+  updateIsotope(iso, dt, events) {
+    const { flask, vaporChamber } = this.layout;
+    const chamberCx = vaporChamber.x;
+    const chamberCy = vaporChamber.y + vaporChamber.height * 0.5;
 
     if (iso.stage === "flask") {
-      // Rise from flask base up into the vapor chamber
-      const startY = flask.y + 16;
-      const targetY = vaporChamber.y + vaporChamber.height * 0.5;
-      const startX = flask.x;
-      const targetX = vaporChamber.x - vaporChamber.width * 0.25;
-
+      iso.progress += 0.45 * dt;
       const t = Math.min(iso.progress, 1);
-      iso.x = startX + (targetX - startX) * t + Math.sin(iso.phase) * 6;
-      iso.y = startY + (targetY - startY) * t;
+      iso.x = flask.x + (chamberCx - flask.x) * t + Math.sin(iso.phase) * 5;
+      iso.y = flask.y + 16 + (chamberCy - (flask.y + 16)) * t;
 
-      if (iso.progress >= 1) {
-        iso.stage = "vapor";
-        iso.progress = 0;
+      if (t >= 1) {
+        iso.stage = "guided";
+        const speed = GAME_CONFIG.gameplay.particleSpeed;
+        iso.vx = Math.cos(this.valveAngle) * speed;
+        iso.vy = Math.sin(this.valveAngle) * speed;
+        this.spawnBurst(chamberCx, chamberCy, GAME_CONFIG.colors.alembicCore, 6);
       }
-    } else if (iso.stage === "vapor") {
-      // Drift across the vapor chamber toward the condenser inlet
-      const startX = vaporChamber.x - vaporChamber.width * 0.25;
-      const endX = condensationOutlet.startX;
-      const baseY = vaporChamber.y + vaporChamber.height * 0.35;
+    } else if (iso.stage === "guided") {
+      iso.x += iso.vx * dt;
+      iso.y += iso.vy * dt;
 
-      const t = Math.min(iso.progress, 1);
-      iso.x = startX + (endX - startX) * t;
-      iso.y = baseY + Math.sin(iso.phase * 0.8) * 18;
+      // Check collision with condensation pathways
+      for (const path of this.pathways) {
+        const dx = iso.x - path.x;
+        const dy = iso.y - path.y;
+        const dist = Math.hypot(dx, dy);
 
-      if (iso.progress >= 1) {
-        iso.stage = "condenser";
-        iso.progress = 0;
+        if (dist <= path.radius + iso.radius) {
+          iso.stage = "done";
+          if (iso.type === path.id) {
+            events.scoreDelta += GAME_CONFIG.gameplay.scorePerMatch;
+            this.spawnBurst(path.x, path.y, path.color, 14);
+          } else {
+            events.stabilityDelta -= GAME_CONFIG.gameplay.stabilityPenalty;
+            this.spawnBurst(path.x, path.y, GAME_CONFIG.colors.isotopeCritical, 12);
+          }
+          return;
+        }
       }
-    } else if (iso.stage === "condenser") {
-      // Travel down the angled condensation outlet to the collector
-      const t = Math.min(iso.progress, 1);
-      iso.x = condensationOutlet.startX + (condensationOutlet.endX - condensationOutlet.startX) * t;
-      iso.y = condensationOutlet.startY + (condensationOutlet.endY - condensationOutlet.startY) * t;
 
-      if (iso.progress >= 1) {
+      // Out of bounds check
+      const { width, height } = GAME_CONFIG.canvas;
+      if (iso.x < -20 || iso.x > width + 20 || iso.y < -20 || iso.y > height + 20) {
         iso.stage = "done";
+        events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty / 2);
       }
     }
   }
@@ -98,7 +146,8 @@ export class AlembicMachine {
   draw(ctx, elapsedTime) {
     this.drawFlask(ctx, elapsedTime);
     this.drawVaporChamber(ctx);
-    this.drawCondensationOutlet(ctx);
+    this.drawPathways(ctx);
+    this.drawEffects(ctx);
     this.drawIsotopes(ctx);
   }
 
@@ -107,15 +156,12 @@ export class AlembicMachine {
     const { glassStroke, glassFill, flaskLiquid } = GAME_CONFIG.colors;
 
     ctx.save();
-
-    // Liquid inside flask
     ctx.fillStyle = flaskLiquid;
     ctx.beginPath();
     ctx.arc(flask.x, flask.y, flask.radius - 4, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.closePath();
     ctx.fill();
 
-    // Flask body
     ctx.strokeStyle = glassStroke;
     ctx.fillStyle = glassFill;
     ctx.lineWidth = 3;
@@ -124,7 +170,6 @@ export class AlembicMachine {
     ctx.fill();
     ctx.stroke();
 
-    // Flask neck connecting upward
     ctx.fillRect(
       flask.x - flask.neckWidth / 2,
       flask.y - flask.radius - flask.neckHeight + 8,
@@ -138,105 +183,110 @@ export class AlembicMachine {
       flask.neckHeight
     );
 
-    // Subtle burner glow beneath flask
     const glowPulse = 0.25 + Math.sin(elapsedTime * 5) * 0.08;
     ctx.fillStyle = `rgba(255, 184, 77, ${glowPulse})`;
     ctx.beginPath();
     ctx.ellipse(flask.x, flask.y + flask.radius + 14, 48, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.restore();
   }
 
   drawVaporChamber(ctx) {
     const { vaporChamber } = this.layout;
-    const { glassStroke, glassFill, alembicCore } = GAME_CONFIG.colors;
+    const { glassStroke, glassFill, alembicCore, isotopeVolatile } = GAME_CONFIG.colors;
+    const cx = vaporChamber.x;
+    const cy = vaporChamber.y + vaporChamber.height * 0.5;
 
     ctx.save();
     ctx.strokeStyle = glassStroke;
     ctx.fillStyle = glassFill;
     ctx.lineWidth = 3;
 
-    const x = vaporChamber.x - vaporChamber.width / 2;
-    const y = vaporChamber.y;
-
     ctx.beginPath();
-    ctx.roundRect(x, y, vaporChamber.width, vaporChamber.height, 24);
+    ctx.roundRect(
+      vaporChamber.x - vaporChamber.width / 2,
+      vaporChamber.y,
+      vaporChamber.width,
+      vaporChamber.height,
+      24
+    );
     ctx.fill();
     ctx.stroke();
 
-    // Rotating control valve on top of the vapor chamber
-    ctx.translate(vaporChamber.x, y - 14);
+    // Rotatable alembic processing nozzle / guide
+    ctx.translate(cx, cy);
     ctx.rotate(this.valveAngle);
+
     ctx.strokeStyle = alembicCore;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
-    ctx.moveTo(-18, 0);
-    ctx.lineTo(18, 0);
-    ctx.moveTo(0, -18);
-    ctx.lineTo(0, 18);
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Aiming guide line
+    ctx.strokeStyle = "rgba(41, 240, 181, 0.35)";
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.moveTo(26, 0);
+    ctx.lineTo(130, 0);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Directional nozzle tip
+    ctx.fillStyle = isotopeVolatile;
+    ctx.beginPath();
+    ctx.moveTo(36, 0);
+    ctx.lineTo(20, -8);
+    ctx.lineTo(20, 8);
+    ctx.closePath();
+    ctx.fill();
 
     ctx.restore();
   }
 
-  drawCondensationOutlet(ctx) {
-    const { condensationOutlet } = this.layout;
-    const { glassStroke, condenserCoil, alembicRing } = GAME_CONFIG.colors;
+  drawPathways(ctx) {
+    for (const path of this.pathways) {
+      ctx.save();
+      ctx.strokeStyle = path.color;
+      ctx.fillStyle = "rgba(10, 16, 28, 0.75)";
+      ctx.lineWidth = 3;
 
-    ctx.save();
-
-    // Condenser tube
-    ctx.strokeStyle = glassStroke;
-    ctx.lineWidth = 18;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(condensationOutlet.startX, condensationOutlet.startY);
-    ctx.lineTo(condensationOutlet.endX, condensationOutlet.endY);
-    ctx.stroke();
-
-    // Inner tube hollow
-    ctx.strokeStyle = GAME_CONFIG.canvas.backgroundColor;
-    ctx.lineWidth = 12;
-    ctx.beginPath();
-    ctx.moveTo(condensationOutlet.startX, condensationOutlet.startY);
-    ctx.lineTo(condensationOutlet.endX, condensationOutlet.endY);
-    ctx.stroke();
-
-    // Cooling coil rings along the condenser
-    ctx.strokeStyle = condenserCoil;
-    ctx.lineWidth = 2;
-    const steps = 6;
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const cx = condensationOutlet.startX + (condensationOutlet.endX - condensationOutlet.startX) * t;
-      const cy = condensationOutlet.startY + (condensationOutlet.endY - condensationOutlet.startY) * t;
       ctx.beginPath();
-      ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+      ctx.arc(path.x, path.y, path.radius, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
+
+      ctx.fillStyle = path.color;
+      ctx.font = "bold 11px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(path.label, path.x, path.y + path.radius + 16);
+      ctx.restore();
     }
+  }
 
-    // Outlet spout & collector beaker
-    ctx.strokeStyle = alembicRing;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(
-      condensationOutlet.collectorX - 28,
-      condensationOutlet.collectorY - 36,
-      56,
-      64
-    );
-
-    ctx.restore();
+  drawEffects(ctx) {
+    for (const fx of this.effects) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, fx.life / fx.maxLife);
+      ctx.fillStyle = fx.color;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
   drawIsotopes(ctx) {
     for (const iso of this.isotopes) {
-      if (iso.stage === "vapor") {
-        drawVaporSprite(ctx, iso.x, iso.y, iso.radius * 1.6, 0.25);
-        drawIsotopeSprite(ctx, iso.x, iso.y, iso.radius, iso.type, iso.phase);
-      } else if (iso.stage === "condenser") {
-        drawDropletSprite(ctx, iso.x, iso.y, iso.radius);
+      // Draw vapor trail
+      for (let i = 0; i < iso.trail.length; i++) {
+        const pt = iso.trail[i];
+        const alpha = ((i + 1) / iso.trail.length) * 0.25;
+        drawVaporSprite(ctx, pt.x, pt.y, iso.radius * 0.9, alpha);
+      }
+
+      if (iso.stage === "guided") {
+        drawDropletSprite(ctx, iso.x, iso.y, iso.radius, GAME_CONFIG.colors[`isotope${iso.type[0].toUpperCase()}${iso.type.slice(1)}`]);
       } else {
         drawIsotopeSprite(ctx, iso.x, iso.y, iso.radius, iso.type, iso.phase);
       }

@@ -28,8 +28,16 @@ export const GAME_CONFIG = {
     alembicRadius: 72,
     rotationSpeedRad: 3.2,
     isotopeSpawnInterval: 1.4,
-    maxActiveIsotopes: 12,
+    maxActiveIsotopes: 16,
+    particleSpeed: 155,
+    scorePerMatch: 100,
+    stabilityPenalty: 10,
   },
+  pathways: [
+    { id: "stable", label: "STABLE", x: 760, y: 170, radius: 28, color: "#4deeea" },
+    { id: "volatile", label: "VOLATILE", x: 790, y: 300, radius: 28, color: "#ffb84d" },
+    { id: "critical", label: "CRITICAL", x: 760, y: 430, radius: 28, color: "#ff4d6d" },
+  ],
   alembicLayout: {
     flask: { x: 240, y: 420, radius: 74, neckWidth: 44, neckHeight: 68 },
     vaporChamber: { x: 450, y: 230, width: 220, height: 150 },

@@ -36,6 +36,18 @@ function bindInput() {
   window.addEventListener("keyup", (event) => {
     state.keys.delete(event.key.toLowerCase());
   });
+
+  canvas.addEventListener("mousemove", (event) => {
+    if (state.paused) {
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = GAME_CONFIG.canvas.width / rect.width;
+    const scaleY = GAME_CONFIG.canvas.height / rect.height;
+    const mouseX = (event.clientX - rect.left) * scaleX;
+    const mouseY = (event.clientY - rect.top) * scaleY;
+    alembic.aimAt(mouseX, mouseY);
+  });
 }
 
 function update(dt) {
@@ -55,7 +67,9 @@ function update(dt) {
     alembic.rotateValve(GAME_CONFIG.gameplay.rotationSpeedRad * dt);
   }
 
-  alembic.update(dt);
+  const events = alembic.update(dt);
+  state.score = Math.max(0, state.score + events.scoreDelta);
+  state.stability = Math.max(0, Math.min(100, state.stability + events.stabilityDelta));
 }
 
 function drawGrid() {
