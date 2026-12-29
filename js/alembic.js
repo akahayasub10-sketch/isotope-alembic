@@ -46,22 +46,33 @@ export class AlembicMachine {
       return;
     }
 
-    const allowed = this.getCurrentLevel().allowedTypes;
-    const type = allowed[Math.floor(Math.random() * allowed.length)];
-    const { flask } = this.layout;
+    const level = this.getCurrentLevel();
+    const allowed = level.allowedTypes;
+    const streams = this.layout.streams;
+    const batchCount = level.level >= 2 && Math.random() < 0.4 ? 2 : 1;
 
-    this.isotopes.push({
-      type,
-      stage: "flask", // "flask" -> "chamber" -> "guided" -> "done"
-      progress: 0,
-      x: flask.x + (Math.random() - 0.5) * 24,
-      y: flask.y + 16,
-      vx: 0,
-      vy: 0,
-      radius: 9,
-      phase: Math.random() * Math.PI * 2,
-      trail: [],
-    });
+    for (let i = 0; i < batchCount; i++) {
+      if (this.isotopes.length >= GAME_CONFIG.gameplay.maxActiveIsotopes) {
+        break;
+      }
+      const type = allowed[Math.floor(Math.random() * allowed.length)];
+      const stream = streams[Math.floor(Math.random() * streams.length)];
+      const { flask } = this.layout;
+
+      this.isotopes.push({
+        type,
+        stream,
+        stage: "flask", // "flask" -> "guided" -> "done"
+        progress: 0,
+        x: flask.x + (Math.random() - 0.5) * 20,
+        y: flask.y + 16,
+        vx: 0,
+        vy: 0,
+        radius: 9,
+        phase: Math.random() * Math.PI * 2,
+        trail: [],
+      });
+    }
   }
 
   spawnBurst(x, y, color, count = 10) {
@@ -142,19 +153,38 @@ export class AlembicMachine {
     if (iso.stage === "flask") {
       iso.progress += 0.45 * dt;
       const t = Math.min(iso.progress, 1);
-      iso.x = flask.x + (chamberCx - flask.x) * t + Math.sin(iso.phase) * 5;
-      iso.y = flask.y + 16 + (chamberCy - (flask.y + 16)) * t;
+      const targetY = chamberCy + iso.stream.offsetY;
+      const wave = Math.sin(iso.phase * iso.stream.waveFreq) * iso.stream.waveAmp;
+
+      iso.x = flask.x + (chamberCx - flask.x) * t + wave;
+      iso.y = flask.y + 16 + (targetY - (flask.y + 16)) * t;
 
       if (t >= 1) {
         iso.stage = "guided";
         const speed = this.getCurrentLevel().particleSpeed;
         iso.vx = Math.cos(this.valveAngle) * speed;
         iso.vy = Math.sin(this.valveAngle) * speed;
-        this.spawnBurst(chamberCx, chamberCy, GAME_CONFIG.colors.alembicCore, 6);
+        this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.alembicCore, 6);
       }
     } else if (iso.stage === "guided") {
       iso.x += iso.vx * dt;
       iso.y += iso.vy * dt;
+
+      // Soft separation between simultaneous guided particles
+      for (const other of this.isotopes) {
+        if (other === iso || other.stage !== "guided") {
+          continue;
+        }
+        const dx = iso.x - other.x;
+        const dy = iso.y - other.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = iso.radius + other.radius + 4;
+        if (dist > 0 && dist < minDist) {
+          const push = (minDist - dist) * 0.5;
+          iso.x += (dx / dist) * push;
+          iso.y += (dy / dist) * push;
+        }
+      }
 
       // Check collision with condensation pathways
       for (const path of this.pathways) {
