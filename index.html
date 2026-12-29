@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Isotope Alembic</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <main class="arcade-cabinet">
+    <header class="hud-bar">
+      <div class="hud-item">
+        <span class="hud-label">SCORE</span>
+        <span id="hud-score" class="hud-value">000000</span>
+      </div>
+      <h1 class="game-title">ISOTOPE ALEMBIC</h1>
+      <div class="hud-item">
+        <span class="hud-label">STABILITY</span>
+        <span id="hud-stability" class="hud-value">100%</span>
+      </div>
+    </header>
+
+    <div class="canvas-frame">
+      <canvas id="game-canvas" width="960" height="600" aria-label="Isotope Alembic Game Canvas"></canvas>
+    </div>
+
+    <footer class="controls-bar">
+      <span>[A / D] or [&larr; / &rarr;] Rotate Alembic</span>
+      <span>[SPACE] Distill / Pulse</span>
+      <span>[P] Pause</span>
+    </footer>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
