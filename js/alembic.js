@@ -20,6 +20,7 @@ export class AlembicMachine {
     this.levelIndex = 0;
     this.dropsCollected = 0;
     this.combo = 0;
+    this.maxCombo = 0;
     this.multiUnitChain = 0;
     this.lastUnitIndex = -1;
   }
@@ -263,6 +264,15 @@ export class AlembicMachine {
         }
       }
 
+      // Check temperature-sensitive zones
+      if (this.getCurrentLevel().enableThermalZones) {
+        for (const zone of this.layout.thermalZones) {
+          if (Math.hypot(iso.x - zone.x, iso.y - zone.y) <= zone.radius + iso.radius) {
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 18 * dt);
+          }
+        }
+      }
+
       // Check collision with cyclotron containment ring boundaries
       const rdx = iso.x - chamberCx;
       const rdy = iso.y - chamberCy;
@@ -309,6 +319,7 @@ export class AlembicMachine {
           iso.stage = "done";
           if (iso.type === path.id) {
             this.combo += 1;
+            this.maxCombo = Math.max(this.maxCombo, this.combo);
             if (this.lastUnitIndex !== -1 && this.lastUnitIndex !== iso.unitIndex) {
               this.multiUnitChain += 1;
               events.scoreDelta += 50 * this.multiUnitChain;
@@ -361,6 +372,7 @@ export class AlembicMachine {
 
   draw(ctx, elapsedTime) {
     this.drawFlask(ctx, elapsedTime);
+    this.drawThermalZones(ctx, elapsedTime);
     this.drawCyclotronRings(ctx);
     this.drawHazardTrails(ctx, elapsedTime);
     this.drawVaporChamber(ctx);
@@ -368,6 +380,25 @@ export class AlembicMachine {
     this.drawElixirDrops(ctx);
     this.drawEffects(ctx);
     this.drawIsotopes(ctx);
+  }
+
+  drawThermalZones(ctx, elapsedTime) {
+    if (!this.getCurrentLevel().enableThermalZones) {
+      return;
+    }
+    const pulse = 0.22 + Math.abs(Math.sin(elapsedTime * 5)) * 0.16;
+    for (const zone of this.layout.thermalZones) {
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 77, 109, ${pulse})`;
+      ctx.strokeStyle = GAME_CONFIG.colors.isotopeCritical;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   drawCyclotronRings(ctx) {

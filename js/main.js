@@ -129,7 +129,9 @@ function update(dt) {
     return;
   }
 
-  if (alembic.dropsCollected >= alembic.getCurrentLevel().targetDrops) {
+  const currentLevel = alembic.getCurrentLevel();
+  const purityMet = alembic.purity >= (currentLevel.purityTarget || 0);
+  if (alembic.dropsCollected >= currentLevel.targetDrops && purityMet) {
     state.lastTimeBonus = Math.round(state.timeRemaining * GAME_CONFIG.gameplay.timeBonusPerSecond);
     state.score += state.lastTimeBonus;
     state.levelComplete = true;
@@ -206,7 +208,15 @@ function drawOverlay() {
     ctx.fillText(
       `SCORE: ${state.score}  |  TIME BONUS: +${state.lastTimeBonus}`,
       width / 2,
-      height / 2 + 12
+      height / 2 + 10
+    );
+
+    ctx.fillStyle = GAME_CONFIG.colors.isotopeStable;
+    ctx.font = "15px 'Courier New', monospace";
+    ctx.fillText(
+      `PURITY: ${Math.round(alembic.purity)}%  |  MAX COMBO: ${alembic.maxCombo}`,
+      width / 2,
+      height / 2 + 36
     );
 
     ctx.fillStyle = GAME_CONFIG.colors.text;
@@ -215,7 +225,7 @@ function drawOverlay() {
     ctx.fillText(
       hasNext ? `Press [SPACE] to start LEVEL ${nextLevelNum}` : "ALL LEVELS COMPLETE!",
       width / 2,
-      height / 2 + 48
+      height / 2 + 70
     );
     return;
   }
