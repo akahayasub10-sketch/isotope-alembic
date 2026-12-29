@@ -39,9 +39,9 @@ export const GAME_CONFIG = {
     stabilityPenalty: 10,
   },
   pathways: [
-    { id: "stable", label: "STABLE", x: 760, y: 170, radius: 28, color: "#4deeea" },
-    { id: "volatile", label: "VOLATILE", x: 790, y: 300, radius: 28, color: "#ffb84d" },
-    { id: "critical", label: "CRITICAL", x: 760, y: 430, radius: 28, color: "#ff4d6d" },
+    { id: "stable", label: "STABLE", x: 760, y: 170, baseX: 760, baseY: 170, moveX: 45, moveY: 28, speedX: 1.1, speedY: 1.4, phase: 0, radius: 28, color: "#4deeea" },
+    { id: "volatile", label: "VOLATILE", x: 790, y: 300, baseX: 790, baseY: 300, moveX: 55, moveY: 36, speedX: 0.9, speedY: 1.2, phase: 2.1, radius: 28, color: "#ffb84d" },
+    { id: "critical", label: "CRITICAL", x: 760, y: 430, baseX: 760, baseY: 430, moveX: 45, moveY: 28, speedX: 1.3, speedY: 1.0, phase: 4.2, radius: 28, color: "#ff4d6d" },
   ],
   levels: [
     {

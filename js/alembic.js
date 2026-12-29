@@ -6,9 +6,10 @@ const ISOTOPE_TYPES = ["stable", "volatile", "critical"];
 export class AlembicMachine {
   constructor() {
     this.layout = GAME_CONFIG.alembicLayout;
-    this.pathways = GAME_CONFIG.pathways;
+    this.pathways = GAME_CONFIG.pathways.map((p) => ({ ...p }));
     this.isotopes = [];
     this.elixirDrops = [];
+    this.hazardTrails = [];
     this.effects = [];
     this.spawnTimer = 0;
     this.valveAngle = 0;
@@ -95,6 +96,13 @@ export class AlembicMachine {
   update(dt) {
     const events = { scoreDelta: 0, stabilityDelta: 0 };
 
+    // Move condensation units horizontally and vertically within the arena
+    for (const path of this.pathways) {
+      path.phase += dt;
+      path.x = path.baseX + Math.sin(path.phase * path.speedX) * path.moveX;
+      path.y = path.baseY + Math.cos(path.phase * path.speedY) * path.moveY;
+    }
+
     this.spawnTimer += dt;
     if (this.spawnTimer >= this.getCurrentLevel().spawnInterval) {
       this.spawnTimer = 0;
@@ -107,7 +115,24 @@ export class AlembicMachine {
       if (iso.trail.length > 8) {
         iso.trail.shift();
       }
+      if (iso.stage === "guided" && Math.random() < 0.18) {
+        this.hazardTrails.push({
+          x: iso.x,
+          y: iso.y,
+          vx: (Math.random() - 0.5) * 18,
+          vy: (Math.random() - 0.5) * 18,
+          radius: 11,
+          life: 2.6,
+          maxLife: 2.6,
+        });
+      }
       this.updateIsotope(iso, dt, events);
+    }
+
+    for (const trail of this.hazardTrails) {
+      trail.x += trail.vx * dt;
+      trail.y += trail.vy * dt;
+      trail.life -= dt;
     }
 
     for (const fx of this.effects) {
@@ -135,6 +160,7 @@ export class AlembicMachine {
 
     this.isotopes = this.isotopes.filter((iso) => iso.stage !== "done");
     this.elixirDrops = this.elixirDrops.filter((drop) => !drop.collected);
+    this.hazardTrails = this.hazardTrails.filter((t) => t.life > 0);
     this.effects = this.effects.filter((fx) => fx.life > 0);
 
     return events;
@@ -186,6 +212,21 @@ export class AlembicMachine {
         }
       }
 
+      // Check collision with decaying hazard trails
+      for (const trail of this.hazardTrails) {
+        if (trail.life > trail.maxLife * 0.8) {
+          continue; // brief grace period right after emission
+        }
+        const tdx = iso.x - trail.x;
+        const tdy = iso.y - trail.y;
+        if (Math.hypot(tdx, tdy) <= iso.radius + trail.radius) {
+          iso.stage = "done";
+          events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty * 0.6);
+          this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.isotopeCritical, 10);
+          return;
+        }
+      }
+
       // Check collision with condensation pathways
       for (const path of this.pathways) {
         const dx = iso.x - path.x;
@@ -227,11 +268,34 @@ export class AlembicMachine {
 
   draw(ctx, elapsedTime) {
     this.drawFlask(ctx, elapsedTime);
+    this.drawHazardTrails(ctx, elapsedTime);
     this.drawVaporChamber(ctx);
     this.drawPathways(ctx);
     this.drawElixirDrops(ctx);
     this.drawEffects(ctx);
     this.drawIsotopes(ctx);
+  }
+
+  drawHazardTrails(ctx, elapsedTime) {
+    const pulse = 0.65 + Math.sin(elapsedTime * 10) * 0.35;
+    for (const trail of this.hazardTrails) {
+      const alpha = Math.max(0, (trail.life / trail.maxLife) * 0.45);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = GAME_CONFIG.colors.isotopeCritical;
+      ctx.beginPath();
+      ctx.arc(trail.x, trail.y, trail.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Visual warning ring on active blocking trails
+      ctx.globalAlpha = alpha * pulse;
+      ctx.strokeStyle = GAME_CONFIG.colors.isotopeVolatile;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(trail.x, trail.y, trail.radius + 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   drawElixirDrops(ctx) {
