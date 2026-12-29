@@ -20,6 +20,8 @@ export class AlembicMachine {
     this.levelIndex = 0;
     this.dropsCollected = 0;
     this.combo = 0;
+    this.multiUnitChain = 0;
+    this.lastUnitIndex = -1;
   }
 
   switchUnit(index = null) {
@@ -148,23 +150,36 @@ export class AlembicMachine {
         iso.trail.shift();
       }
       if (currentLevel.enableTrails && iso.stage === "guided" && Math.random() < 0.18) {
+        const life = 1.6 + Math.random() * 2.0;
+        const speed = 16 + Math.random() * 28;
+        const dir = Math.random() * Math.PI * 2;
         this.hazardTrails.push({
           x: iso.x,
           y: iso.y,
-          vx: (Math.random() - 0.5) * 18,
-          vy: (Math.random() - 0.5) * 18,
-          radius: 11,
-          life: 2.6,
-          maxLife: 2.6,
+          vx: Math.cos(dir) * speed,
+          vy: Math.sin(dir) * speed,
+          turnRate: (Math.random() - 0.5) * 2.4,
+          decayRate: 0.8 + Math.random() * 0.6,
+          radius: 10 + Math.random() * 4,
+          life,
+          maxLife: life,
         });
       }
       this.updateIsotope(iso, dt, events);
     }
 
     for (const trail of this.hazardTrails) {
+      // Curve trail movement direction over time
+      const cos = Math.cos(trail.turnRate * dt);
+      const sin = Math.sin(trail.turnRate * dt);
+      const nvx = trail.vx * cos - trail.vy * sin;
+      const nvy = trail.vx * sin + trail.vy * cos;
+      trail.vx = nvx;
+      trail.vy = nvy;
+
       trail.x += trail.vx * dt;
       trail.y += trail.vy * dt;
-      trail.life -= dt;
+      trail.life -= trail.decayRate * dt;
     }
 
     for (const fx of this.effects) {
@@ -294,6 +309,14 @@ export class AlembicMachine {
           iso.stage = "done";
           if (iso.type === path.id) {
             this.combo += 1;
+            if (this.lastUnitIndex !== -1 && this.lastUnitIndex !== iso.unitIndex) {
+              this.multiUnitChain += 1;
+              events.scoreDelta += 50 * this.multiUnitChain;
+              events.timeDelta += 1;
+            } else {
+              this.multiUnitChain = 0;
+            }
+            this.lastUnitIndex = iso.unitIndex;
             events.timeDelta += GAME_CONFIG.gameplay.cleanPassTimeBonus;
             this.purity = Math.min(100, this.purity + 2);
             this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 4);
@@ -308,6 +331,7 @@ export class AlembicMachine {
             this.spawnBurst(path.x, path.y, path.color, 14);
           } else {
             this.combo = 0;
+            this.multiUnitChain = 0;
             this.purity = Math.max(10, this.purity - 12);
             this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
             events.stabilityDelta -= GAME_CONFIG.gameplay.stabilityPenalty;
