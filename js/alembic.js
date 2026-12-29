@@ -23,6 +23,8 @@ export class AlembicMachine {
     this.maxCombo = 0;
     this.multiUnitChain = 0;
     this.lastUnitIndex = -1;
+    this.timeSinceLastProcess = 99;
+    this.overheatEventTimer = 0;
   }
 
   switchUnit(index = null) {
@@ -123,6 +125,8 @@ export class AlembicMachine {
   update(dt) {
     const events = { scoreDelta: 0, stabilityDelta: 0, timeDelta: 0 };
     const currentLevel = this.getCurrentLevel();
+    this.timeSinceLastProcess += dt;
+    this.overheatEventTimer = Math.max(0, this.overheatEventTimer - dt);
 
     // Rotate cyclotron containment rings
     for (const ring of this.rings) {
@@ -150,21 +154,24 @@ export class AlembicMachine {
       if (iso.trail.length > 8) {
         iso.trail.shift();
       }
-      if (currentLevel.enableTrails && iso.stage === "guided" && Math.random() < 0.18) {
-        const life = 1.6 + Math.random() * 2.0;
-        const speed = 16 + Math.random() * 28;
-        const dir = Math.random() * Math.PI * 2;
-        this.hazardTrails.push({
-          x: iso.x,
-          y: iso.y,
-          vx: Math.cos(dir) * speed,
-          vy: Math.sin(dir) * speed,
-          turnRate: (Math.random() - 0.5) * 2.4,
-          decayRate: 0.8 + Math.random() * 0.6,
-          radius: 10 + Math.random() * 4,
-          life,
-          maxLife: life,
-        });
+      if (currentLevel.enableTrails && iso.stage === "guided" && Math.random() < 0.22) {
+        const clusterCount = currentLevel.level >= 3 ? 2 : 1;
+        for (let c = 0; c < clusterCount; c++) {
+          const life = 1.4 + Math.random() * 2.0;
+          const speed = 28 + Math.random() * 34;
+          const dir = Math.random() * Math.PI * 2;
+          this.hazardTrails.push({
+            x: iso.x + (Math.random() - 0.5) * 14,
+            y: iso.y + (Math.random() - 0.5) * 14,
+            vx: Math.cos(dir) * speed,
+            vy: Math.sin(dir) * speed,
+            turnRate: (Math.random() - 0.5) * 3.0,
+            decayRate: 0.75 + Math.random() * 0.65,
+            radius: 10 + Math.random() * 5,
+            life,
+            maxLife: life,
+          });
+        }
       }
       this.updateIsotope(iso, dt, events);
     }
@@ -317,6 +324,9 @@ export class AlembicMachine {
 
         if (dist <= path.radius + iso.radius) {
           iso.stage = "done";
+          const isRapidProcess = this.timeSinceLastProcess < 0.75;
+          this.timeSinceLastProcess = 0;
+
           if (iso.type === path.id) {
             this.combo += 1;
             this.maxCombo = Math.max(this.maxCombo, this.combo);
@@ -330,7 +340,11 @@ export class AlembicMachine {
             this.lastUnitIndex = iso.unitIndex;
             events.timeDelta += GAME_CONFIG.gameplay.cleanPassTimeBonus;
             this.purity = Math.min(100, this.purity + 2);
-            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 4);
+            const heatGain = isRapidProcess ? 10 : 4;
+            if (isRapidProcess) {
+              this.overheatEventTimer = 1.0;
+            }
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + heatGain);
             this.elixirDrops.push({
               x: path.x,
               y: path.y + path.radius,
@@ -343,8 +357,9 @@ export class AlembicMachine {
           } else {
             this.combo = 0;
             this.multiUnitChain = 0;
+            this.overheatEventTimer = 1.2;
             this.purity = Math.max(10, this.purity - 12);
-            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 12);
             events.stabilityDelta -= GAME_CONFIG.gameplay.stabilityPenalty;
             this.spawnBurst(path.x, path.y, GAME_CONFIG.colors.isotopeCritical, 12);
           }

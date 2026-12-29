@@ -177,8 +177,11 @@ function drawOverlay() {
     return;
   }
 
-  // Overheating warning banner
-  if (alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp) {
+  // Overheating warning banner (threshold or active overheat event)
+  if (
+    alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp ||
+    alembic.overheatEventTimer > 0
+  ) {
     const pulse = 0.4 + Math.abs(Math.sin(state.elapsedTime * 8)) * 0.6;
     ctx.save();
     ctx.globalAlpha = pulse;
@@ -188,7 +191,13 @@ function drawOverlay() {
     ctx.fillStyle = GAME_CONFIG.colors.isotopeCritical;
     ctx.font = "bold 18px 'Courier New', monospace";
     ctx.textAlign = "center";
-    ctx.fillText("WARNING: FLASK OVERHEATING!", width / 2, 34);
+    ctx.fillText(
+      alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp
+        ? "WARNING: FLASK OVERHEATING!"
+        : "THERMAL SPIKE: SLOW DOWN!",
+      width / 2,
+      34
+    );
     ctx.restore();
   }
 
