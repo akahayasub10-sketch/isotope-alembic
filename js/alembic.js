@@ -221,6 +221,7 @@ export class AlembicMachine {
         const tdy = iso.y - trail.y;
         if (Math.hypot(tdx, tdy) <= iso.radius + trail.radius) {
           iso.stage = "done";
+          this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 10);
           events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty * 0.6);
           this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.isotopeCritical, 10);
           return;
@@ -261,6 +262,7 @@ export class AlembicMachine {
       const { width, height } = GAME_CONFIG.canvas;
       if (iso.x < -20 || iso.x > width + 20 || iso.y < -20 || iso.y > height + 20) {
         iso.stage = "done";
+        this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
         events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty / 2);
       }
     }

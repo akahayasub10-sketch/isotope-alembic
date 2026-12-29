@@ -16,6 +16,7 @@ const state = {
   running: true,
   paused: false,
   levelComplete: false,
+  gameOver: false,
   score: GAME_CONFIG.gameplay.initialScore,
   stability: GAME_CONFIG.gameplay.initialStability,
   elapsedTime: 0,
@@ -37,6 +38,9 @@ function bindInput() {
     }
     if (key === " " && state.levelComplete) {
       advanceLevel();
+    }
+    if (key === "r" && state.gameOver) {
+      restartGame();
     }
   });
 
@@ -62,8 +66,18 @@ function advanceLevel() {
   alembic.setLevel(alembic.levelIndex + 1);
 }
 
+function restartGame() {
+  state.gameOver = false;
+  state.levelComplete = false;
+  state.score = GAME_CONFIG.gameplay.initialScore;
+  state.stability = GAME_CONFIG.gameplay.initialStability;
+  alembic.temperature = GAME_CONFIG.gameplay.initialTemp;
+  alembic.purity = GAME_CONFIG.gameplay.initialPurity;
+  alembic.setLevel(0);
+}
+
 function update(dt) {
-  if (state.paused || state.levelComplete) {
+  if (state.paused || state.levelComplete || state.gameOver) {
     return;
   }
 
@@ -82,6 +96,11 @@ function update(dt) {
   const events = alembic.update(dt);
   state.score = Math.max(0, state.score + events.scoreDelta);
   state.stability = Math.max(0, Math.min(100, state.stability + events.stabilityDelta));
+
+  if (alembic.temperature >= GAME_CONFIG.gameplay.maxTemp || state.stability <= 0) {
+    state.gameOver = true;
+    return;
+  }
 
   if (alembic.dropsCollected >= alembic.getCurrentLevel().targetDrops) {
     state.levelComplete = true;
@@ -110,6 +129,37 @@ function drawGrid() {
 
 function drawOverlay() {
   const { width, height } = GAME_CONFIG.canvas;
+
+  if (state.gameOver) {
+    ctx.fillStyle = "rgba(20, 4, 8, 0.84)";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = GAME_CONFIG.colors.isotopeCritical;
+    ctx.font = "bold 34px 'Courier New', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("FLASK FAILURE: OVERHEATED", width / 2, height / 2 - 20);
+
+    ctx.fillStyle = GAME_CONFIG.colors.text;
+    ctx.font = "18px 'Courier New', monospace";
+    ctx.fillText(`FINAL SCORE: ${state.score}`, width / 2, height / 2 + 16);
+    ctx.fillText("Press [R] to Restart", width / 2, height / 2 + 50);
+    return;
+  }
+
+  // Overheating warning banner
+  if (alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp) {
+    const pulse = 0.4 + Math.abs(Math.sin(state.elapsedTime * 8)) * 0.6;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = GAME_CONFIG.colors.isotopeCritical;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, width - 6, height - 6);
+    ctx.fillStyle = GAME_CONFIG.colors.isotopeCritical;
+    ctx.font = "bold 18px 'Courier New', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText("WARNING: FLASK OVERHEATING!", width / 2, 34);
+    ctx.restore();
+  }
 
   if (state.levelComplete) {
     const current = alembic.getCurrentLevel();
@@ -164,6 +214,10 @@ function render() {
   scoreEl.textContent = String(state.score).padStart(6, "0");
   purityEl.textContent = `${Math.round(alembic.purity)}%`;
   tempEl.textContent = `${Math.round(alembic.temperature)}°C`;
+  tempEl.style.color =
+    alembic.temperature >= GAME_CONFIG.gameplay.overheatWarningTemp
+      ? GAME_CONFIG.colors.isotopeCritical
+      : "";
   stabilityEl.textContent = `${state.stability}%`;
 }
 

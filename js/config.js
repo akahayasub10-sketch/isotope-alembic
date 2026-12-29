@@ -29,6 +29,7 @@ export const GAME_CONFIG = {
     initialTemp: 75,
     optimalTempMin: 65,
     optimalTempMax: 95,
+    overheatWarningTemp: 100,
     maxTemp: 120,
     alembicRadius: 72,
     rotationSpeedRad: 3.2,
