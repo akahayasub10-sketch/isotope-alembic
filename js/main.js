@@ -5,6 +5,8 @@ const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
 const scoreEl = document.getElementById("hud-score");
+const purityEl = document.getElementById("hud-purity");
+const tempEl = document.getElementById("hud-temp");
 const stabilityEl = document.getElementById("hud-stability");
 
 const alembic = new AlembicMachine();
@@ -118,6 +120,8 @@ function render() {
   drawOverlay();
 
   scoreEl.textContent = String(state.score).padStart(6, "0");
+  purityEl.textContent = `${Math.round(alembic.purity)}%`;
+  tempEl.textContent = `${Math.round(alembic.temperature)}°C`;
   stabilityEl.textContent = `${state.stability}%`;
 }
 

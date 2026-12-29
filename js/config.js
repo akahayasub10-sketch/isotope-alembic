@@ -25,6 +25,11 @@ export const GAME_CONFIG = {
   gameplay: {
     initialScore: 0,
     initialStability: 100,
+    initialPurity: 100,
+    initialTemp: 75,
+    optimalTempMin: 65,
+    optimalTempMax: 95,
+    maxTemp: 120,
     alembicRadius: 72,
     rotationSpeedRad: 3.2,
     isotopeSpawnInterval: 1.4,

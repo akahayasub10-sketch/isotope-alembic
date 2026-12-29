@@ -8,9 +8,12 @@ export class AlembicMachine {
     this.layout = GAME_CONFIG.alembicLayout;
     this.pathways = GAME_CONFIG.pathways;
     this.isotopes = [];
+    this.elixirDrops = [];
     this.effects = [];
     this.spawnTimer = 0;
     this.valveAngle = 0;
+    this.temperature = GAME_CONFIG.gameplay.initialTemp;
+    this.purity = GAME_CONFIG.gameplay.initialPurity;
   }
 
   rotateValve(deltaAngle) {
@@ -87,10 +90,32 @@ export class AlembicMachine {
       fx.life -= dt;
     }
 
+    // Update collectible elixir drops falling from condensation pathways
+    for (const drop of this.elixirDrops) {
+      drop.vy += 260 * dt;
+      drop.y += drop.vy * dt;
+      if (drop.y >= drop.targetY) {
+        drop.collected = true;
+        const tempBonus = this.isOptimalTemp() ? 1.5 : 1.0;
+        const purityMultiplier = this.purity / 100;
+        events.scoreDelta += Math.round(GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier);
+        this.spawnBurst(drop.x, drop.targetY, drop.color, 8);
+      }
+    }
+
+    // Gentle flask temperature drift toward ambient/heat balance
+    this.temperature = Math.max(20, Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature - 1.5 * dt));
+
     this.isotopes = this.isotopes.filter((iso) => iso.stage !== "done");
+    this.elixirDrops = this.elixirDrops.filter((drop) => !drop.collected);
     this.effects = this.effects.filter((fx) => fx.life > 0);
 
     return events;
+  }
+
+  isOptimalTemp() {
+    const { optimalTempMin, optimalTempMax } = GAME_CONFIG.gameplay;
+    return this.temperature >= optimalTempMin && this.temperature <= optimalTempMax;
   }
 
   updateIsotope(iso, dt, events) {
@@ -124,9 +149,20 @@ export class AlembicMachine {
         if (dist <= path.radius + iso.radius) {
           iso.stage = "done";
           if (iso.type === path.id) {
-            events.scoreDelta += GAME_CONFIG.gameplay.scorePerMatch;
+            this.purity = Math.min(100, this.purity + 2);
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 4);
+            this.elixirDrops.push({
+              x: path.x,
+              y: path.y + path.radius,
+              vy: 40,
+              targetY: GAME_CONFIG.canvas.height - 36,
+              color: path.color,
+              collected: false,
+            });
             this.spawnBurst(path.x, path.y, path.color, 14);
           } else {
+            this.purity = Math.max(10, this.purity - 12);
+            this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 8);
             events.stabilityDelta -= GAME_CONFIG.gameplay.stabilityPenalty;
             this.spawnBurst(path.x, path.y, GAME_CONFIG.colors.isotopeCritical, 12);
           }
@@ -147,8 +183,15 @@ export class AlembicMachine {
     this.drawFlask(ctx, elapsedTime);
     this.drawVaporChamber(ctx);
     this.drawPathways(ctx);
+    this.drawElixirDrops(ctx);
     this.drawEffects(ctx);
     this.drawIsotopes(ctx);
+  }
+
+  drawElixirDrops(ctx) {
+    for (const drop of this.elixirDrops) {
+      drawDropletSprite(ctx, drop.x, drop.y, 10, drop.color);
+    }
   }
 
   drawFlask(ctx, elapsedTime) {
