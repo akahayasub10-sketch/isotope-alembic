@@ -249,6 +249,7 @@ export class AlembicMachine {
         const speed = this.getCurrentLevel().particleSpeed;
         iso.vx = Math.cos(unit.angle) * speed;
         iso.vy = Math.sin(unit.angle) * speed;
+        iso.alignmentAccuracy = this.computeAlignmentAccuracy(unit, iso.type);
         this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.alembicCore, 6);
       }
     } else if (iso.stage === "guided") {
@@ -339,7 +340,16 @@ export class AlembicMachine {
             }
             this.lastUnitIndex = iso.unitIndex;
             events.timeDelta += GAME_CONFIG.gameplay.cleanPassTimeBonus;
-            this.purity = Math.min(100, this.purity + 2);
+            const accuracy = iso.alignmentAccuracy ?? 1;
+            if (accuracy >= 0.85) {
+              events.scoreDelta += 50;
+              this.purity = Math.min(100, this.purity + 3);
+            } else if (accuracy < 0.5) {
+              this.purity = Math.max(10, this.purity - 4);
+              this.temperature = Math.min(GAME_CONFIG.gameplay.maxTemp, this.temperature + 3);
+            } else {
+              this.purity = Math.min(100, this.purity + 2);
+            }
             const heatGain = isRapidProcess ? 10 : 4;
             if (isRapidProcess) {
               this.overheatEventTimer = 1.0;
@@ -376,6 +386,19 @@ export class AlembicMachine {
         events.stabilityDelta -= Math.floor(GAME_CONFIG.gameplay.stabilityPenalty / 2);
       }
     }
+  }
+
+  computeAlignmentAccuracy(unit, type) {
+    const targetPath = this.pathways.find((p) => p.id === type);
+    if (!targetPath) {
+      return 1;
+    }
+    const idealAngle = Math.atan2(targetPath.y - unit.y, targetPath.x - unit.x);
+    let diff = Math.abs(unit.angle - idealAngle) % (Math.PI * 2);
+    if (diff > Math.PI) {
+      diff = Math.PI * 2 - diff;
+    }
+    return Math.max(0, 1 - diff / (Math.PI * 0.5));
   }
 
   isInsideRingGate(angle, ring) {
