@@ -20,6 +20,7 @@ export class AlembicMachine {
     this.levelIndex = 0;
     this.dropsCollected = 0;
     this.combo = 0;
+    this.pureCombo = 0;
     this.maxCombo = 0;
     this.multiUnitChain = 0;
     this.lastUnitIndex = -1;
@@ -244,7 +245,7 @@ export class AlembicMachine {
         drop.collected = true;
         this.dropsCollected += 1;
         const tempBonus = this.isOptimalTemp() ? 1.5 : 1.0;
-        const purityMultiplier = this.purity / 100;
+        const purityMultiplier = Math.max(0.5, 1 + (this.purity - 50) / 50);
         const highPurityBonus = this.purity >= 90 ? 1.25 : 1.0;
         const comboMultiplier = this.getComboMultiplier();
         events.scoreDelta += Math.round(
@@ -399,6 +400,16 @@ export class AlembicMachine {
             } else {
               this.purity = Math.min(100, this.purity + 2);
             }
+
+            if (this.purity >= 85 && accuracy >= 0.75) {
+              this.pureCombo += 1;
+              if (this.pureCombo >= 3) {
+                events.scoreDelta += 75 * this.pureCombo;
+                events.timeDelta += 1.5;
+              }
+            } else {
+              this.pureCombo = 0;
+            }
             const heatGain = isRapidProcess ? 10 : 4;
             if (isRapidProcess) {
               this.overheatEventTimer = 1.0;
@@ -415,6 +426,7 @@ export class AlembicMachine {
             this.spawnBurst(path.x, path.y, path.color, 14);
           } else {
             this.combo = 0;
+            this.pureCombo = 0;
             this.multiUnitChain = 0;
             this.overheatEventTimer = 1.2;
             this.purity = Math.max(10, this.purity - 12);

@@ -165,6 +165,14 @@ function drawGrid() {
   ctx.stroke();
 }
 
+function computeRank(score, purity, maxCombo) {
+  if (purity >= 92 && maxCombo >= 8 && score >= 2500) return "S";
+  if (purity >= 85 && maxCombo >= 5 && score >= 1500) return "A";
+  if (purity >= 75 && score >= 800) return "B";
+  if (score >= 400) return "C";
+  return "D";
+}
+
 function drawOverlay() {
   const { width, height } = GAME_CONFIG.canvas;
 
@@ -229,8 +237,9 @@ function drawOverlay() {
 
     ctx.fillStyle = GAME_CONFIG.colors.isotopeStable;
     ctx.font = "15px 'Courier New', monospace";
+    const rank = computeRank(state.score, alembic.purity, alembic.maxCombo);
     ctx.fillText(
-      `PURITY: ${Math.round(alembic.purity)}%  |  MAX COMBO: ${alembic.maxCombo}  |  SURVIVAL: ${Math.round(alembic.totalSurvivalTime)}s`,
+      `RANK: ${rank}  |  PURITY: ${Math.round(alembic.purity)}%  |  MAX COMBO: ${alembic.maxCombo}  |  SURVIVAL: ${Math.round(alembic.totalSurvivalTime)}s`,
       width / 2,
       height / 2 + 36
     );
