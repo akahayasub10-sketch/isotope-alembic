@@ -43,6 +43,24 @@ export const GAME_CONFIG = {
     { id: "volatile", label: "VOLATILE", x: 790, y: 300, radius: 28, color: "#ffb84d" },
     { id: "critical", label: "CRITICAL", x: 760, y: 430, radius: 28, color: "#ff4d6d" },
   ],
+  levels: [
+    {
+      level: 1,
+      name: "Tutorial: Basic Distillation",
+      targetDrops: 5,
+      spawnInterval: 2.0,
+      particleSpeed: 110,
+      allowedTypes: ["stable", "volatile"],
+    },
+    {
+      level: 2,
+      name: "Tri-Isotope Surge",
+      targetDrops: 10,
+      spawnInterval: 1.3,
+      particleSpeed: 165,
+      allowedTypes: ["stable", "volatile", "critical"],
+    },
+  ],
   alembicLayout: {
     flask: { x: 240, y: 420, radius: 74, neckWidth: 44, neckHeight: 68 },
     vaporChamber: { x: 450, y: 230, width: 220, height: 150 },

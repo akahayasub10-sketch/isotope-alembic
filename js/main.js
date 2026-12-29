@@ -4,6 +4,7 @@ import { AlembicMachine } from "./alembic.js";
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
 
+const levelEl = document.getElementById("hud-level");
 const scoreEl = document.getElementById("hud-score");
 const purityEl = document.getElementById("hud-purity");
 const tempEl = document.getElementById("hud-temp");
@@ -14,6 +15,7 @@ const alembic = new AlembicMachine();
 const state = {
   running: true,
   paused: false,
+  levelComplete: false,
   score: GAME_CONFIG.gameplay.initialScore,
   stability: GAME_CONFIG.gameplay.initialStability,
   elapsedTime: 0,
@@ -32,6 +34,9 @@ function bindInput() {
 
     if (key === "p") {
       state.paused = !state.paused;
+    }
+    if (key === " " && state.levelComplete) {
+      advanceLevel();
     }
   });
 
@@ -52,8 +57,13 @@ function bindInput() {
   });
 }
 
+function advanceLevel() {
+  state.levelComplete = false;
+  alembic.setLevel(alembic.levelIndex + 1);
+}
+
 function update(dt) {
-  if (state.paused) {
+  if (state.paused || state.levelComplete) {
     return;
   }
 
@@ -72,6 +82,10 @@ function update(dt) {
   const events = alembic.update(dt);
   state.score = Math.max(0, state.score + events.scoreDelta);
   state.stability = Math.max(0, Math.min(100, state.stability + events.stabilityDelta));
+
+  if (alembic.dropsCollected >= alembic.getCurrentLevel().targetDrops) {
+    state.levelComplete = true;
+  }
 }
 
 function drawGrid() {
@@ -95,11 +109,37 @@ function drawGrid() {
 }
 
 function drawOverlay() {
+  const { width, height } = GAME_CONFIG.canvas;
+
+  if (state.levelComplete) {
+    const current = alembic.getCurrentLevel();
+    const hasNext = alembic.levelIndex + 1 < GAME_CONFIG.levels.length;
+    ctx.fillStyle = "rgba(5, 8, 17, 0.78)";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = GAME_CONFIG.colors.alembicCore;
+    ctx.font = "bold 30px 'Courier New', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`LEVEL ${current.level} COMPLETE!`, width / 2, height / 2 - 24);
+
+    ctx.fillStyle = GAME_CONFIG.colors.isotopeVolatile;
+    ctx.font = "18px 'Courier New', monospace";
+    ctx.fillText(`SCORE: ${state.score}`, width / 2, height / 2 + 12);
+
+    ctx.fillStyle = GAME_CONFIG.colors.text;
+    ctx.font = "16px 'Courier New', monospace";
+    ctx.fillText(
+      hasNext ? "Press [SPACE] to start LEVEL 2" : "ALL LEVELS COMPLETE!",
+      width / 2,
+      height / 2 + 48
+    );
+    return;
+  }
+
   if (!state.paused) {
     return;
   }
 
-  const { width, height } = GAME_CONFIG.canvas;
   ctx.fillStyle = "rgba(5, 8, 17, 0.72)";
   ctx.fillRect(0, 0, width, height);
 
@@ -119,6 +159,8 @@ function render() {
   alembic.draw(ctx, state.elapsedTime);
   drawOverlay();
 
+  const currentLevel = alembic.getCurrentLevel();
+  levelEl.textContent = `${currentLevel.level} (${alembic.dropsCollected}/${currentLevel.targetDrops})`;
   scoreEl.textContent = String(state.score).padStart(6, "0");
   purityEl.textContent = `${Math.round(alembic.purity)}%`;
   tempEl.textContent = `${Math.round(alembic.temperature)}°C`;

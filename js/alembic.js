@@ -14,6 +14,20 @@ export class AlembicMachine {
     this.valveAngle = 0;
     this.temperature = GAME_CONFIG.gameplay.initialTemp;
     this.purity = GAME_CONFIG.gameplay.initialPurity;
+    this.levelIndex = 0;
+    this.dropsCollected = 0;
+  }
+
+  getCurrentLevel() {
+    return GAME_CONFIG.levels[this.levelIndex] || GAME_CONFIG.levels[GAME_CONFIG.levels.length - 1];
+  }
+
+  setLevel(index) {
+    this.levelIndex = Math.min(index, GAME_CONFIG.levels.length - 1);
+    this.dropsCollected = 0;
+    this.isotopes = [];
+    this.elixirDrops = [];
+    this.spawnTimer = 0;
   }
 
   rotateValve(deltaAngle) {
@@ -32,7 +46,8 @@ export class AlembicMachine {
       return;
     }
 
-    const type = ISOTOPE_TYPES[Math.floor(Math.random() * ISOTOPE_TYPES.length)];
+    const allowed = this.getCurrentLevel().allowedTypes;
+    const type = allowed[Math.floor(Math.random() * allowed.length)];
     const { flask } = this.layout;
 
     this.isotopes.push({
@@ -70,7 +85,7 @@ export class AlembicMachine {
     const events = { scoreDelta: 0, stabilityDelta: 0 };
 
     this.spawnTimer += dt;
-    if (this.spawnTimer >= GAME_CONFIG.gameplay.isotopeSpawnInterval) {
+    if (this.spawnTimer >= this.getCurrentLevel().spawnInterval) {
       this.spawnTimer = 0;
       this.spawnIsotope();
     }
@@ -96,6 +111,7 @@ export class AlembicMachine {
       drop.y += drop.vy * dt;
       if (drop.y >= drop.targetY) {
         drop.collected = true;
+        this.dropsCollected += 1;
         const tempBonus = this.isOptimalTemp() ? 1.5 : 1.0;
         const purityMultiplier = this.purity / 100;
         events.scoreDelta += Math.round(GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier);
@@ -131,7 +147,7 @@ export class AlembicMachine {
 
       if (t >= 1) {
         iso.stage = "guided";
-        const speed = GAME_CONFIG.gameplay.particleSpeed;
+        const speed = this.getCurrentLevel().particleSpeed;
         iso.vx = Math.cos(this.valveAngle) * speed;
         iso.vy = Math.sin(this.valveAngle) * speed;
         this.spawnBurst(chamberCx, chamberCy, GAME_CONFIG.colors.alembicCore, 6);
