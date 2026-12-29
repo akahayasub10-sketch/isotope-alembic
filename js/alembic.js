@@ -135,6 +135,8 @@ export class AlembicMachine {
         vx: 0,
         vy: 0,
         radius: 9,
+        concentration: 1.0,
+        decayRate: GAME_CONFIG.gameplay.vaporDecayRates[type] || 0.1,
         phase: Math.random() * Math.PI * 2,
         trail: [],
       });
@@ -272,6 +274,15 @@ export class AlembicMachine {
     const { flask, vaporChamber } = this.layout;
     const chamberCx = vaporChamber.x;
     const chamberCy = vaporChamber.y + vaporChamber.height * 0.5;
+
+    iso.concentration = Math.max(0, iso.concentration - iso.decayRate * dt);
+    if (iso.concentration <= GAME_CONFIG.gameplay.minVaporConcentration) {
+      iso.stage = "done";
+      this.combo = 0;
+      events.stabilityDelta -= 3;
+      this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.textMuted, 5);
+      return;
+    }
 
     if (iso.stage === "flask") {
       iso.progress += 0.45 * dt;
@@ -668,10 +679,11 @@ export class AlembicMachine {
         drawVaporSprite(ctx, pt.x, pt.y, iso.radius * 0.9, alpha);
       }
 
+      const scaledRadius = Math.max(4, iso.radius * (0.5 + 0.5 * iso.concentration));
       if (iso.stage === "guided") {
-        drawDropletSprite(ctx, iso.x, iso.y, iso.radius, GAME_CONFIG.colors[`isotope${iso.type[0].toUpperCase()}${iso.type.slice(1)}`]);
+        drawDropletSprite(ctx, iso.x, iso.y, scaledRadius, GAME_CONFIG.colors[`isotope${iso.type[0].toUpperCase()}${iso.type.slice(1)}`]);
       } else {
-        drawIsotopeSprite(ctx, iso.x, iso.y, iso.radius, iso.type, iso.phase);
+        drawIsotopeSprite(ctx, iso.x, iso.y, scaledRadius, iso.type, iso.phase);
       }
     }
   }

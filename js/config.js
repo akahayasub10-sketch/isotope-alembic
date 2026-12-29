@@ -43,6 +43,12 @@ export const GAME_CONFIG = {
     coolingAmount: 25,
     coolingCooldown: 10,
     maxCoolingUses: 3,
+    vaporDecayRates: {
+      stable: 0.08,
+      volatile: 0.14,
+      critical: 0.22,
+    },
+    minVaporConcentration: 0.15,
   },
   pathways: [
     { id: "stable", label: "STABLE", x: 760, y: 170, baseX: 760, baseY: 170, moveX: 45, moveY: 28, speedX: 1.1, speedY: 1.4, phase: 0, radius: 28, color: "#4deeea" },
