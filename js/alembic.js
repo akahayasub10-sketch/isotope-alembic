@@ -8,17 +8,30 @@ export class AlembicMachine {
     this.layout = GAME_CONFIG.alembicLayout;
     this.pathways = GAME_CONFIG.pathways.map((p) => ({ ...p }));
     this.rings = GAME_CONFIG.alembicLayout.cyclotronRings.map((r) => ({ ...r }));
+    this.units = GAME_CONFIG.alembicLayout.alembicUnits.map((u) => ({ ...u }));
+    this.activeUnitIndex = 0;
     this.isotopes = [];
     this.elixirDrops = [];
     this.hazardTrails = [];
     this.effects = [];
     this.spawnTimer = 0;
-    this.valveAngle = 0;
     this.temperature = GAME_CONFIG.gameplay.initialTemp;
     this.purity = GAME_CONFIG.gameplay.initialPurity;
     this.levelIndex = 0;
     this.dropsCollected = 0;
     this.combo = 0;
+  }
+
+  switchUnit(index = null) {
+    if (index !== null && index >= 0 && index < this.units.length) {
+      this.activeUnitIndex = index;
+    } else {
+      this.activeUnitIndex = (this.activeUnitIndex + 1) % this.units.length;
+    }
+  }
+
+  getActiveUnit() {
+    return this.units[this.activeUnitIndex];
   }
 
   getComboMultiplier() {
@@ -43,14 +56,12 @@ export class AlembicMachine {
   }
 
   rotateValve(deltaAngle) {
-    this.valveAngle += deltaAngle;
+    this.getActiveUnit().angle += deltaAngle;
   }
 
   aimAt(targetX, targetY) {
-    const { vaporChamber } = this.layout;
-    const cx = vaporChamber.x;
-    const cy = vaporChamber.y + vaporChamber.height * 0.5;
-    this.valveAngle = Math.atan2(targetY - cy, targetX - cx);
+    const unit = this.getActiveUnit();
+    unit.angle = Math.atan2(targetY - unit.y, targetX - unit.x);
   }
 
   spawnIsotope() {
@@ -69,11 +80,13 @@ export class AlembicMachine {
       }
       const type = allowed[Math.floor(Math.random() * allowed.length)];
       const stream = streams[Math.floor(Math.random() * streams.length)];
+      const unitIndex = stream.offsetY < 0 ? 0 : stream.offsetY > 0 ? 1 : Math.floor(Math.random() * this.units.length);
       const { flask } = this.layout;
 
       this.isotopes.push({
         type,
         stream,
+        unitIndex,
         stage: "flask", // "flask" -> "guided" -> "done"
         progress: 0,
         x: flask.x + (Math.random() - 0.5) * 20,
@@ -169,9 +182,10 @@ export class AlembicMachine {
         this.dropsCollected += 1;
         const tempBonus = this.isOptimalTemp() ? 1.5 : 1.0;
         const purityMultiplier = this.purity / 100;
+        const highPurityBonus = this.purity >= 90 ? 1.25 : 1.0;
         const comboMultiplier = this.getComboMultiplier();
         events.scoreDelta += Math.round(
-          GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier * comboMultiplier
+          GAME_CONFIG.gameplay.scorePerMatch * tempBonus * purityMultiplier * highPurityBonus * comboMultiplier
         );
         this.spawnBurst(drop.x, drop.targetY, drop.color, 8);
       }
@@ -201,17 +215,17 @@ export class AlembicMachine {
     if (iso.stage === "flask") {
       iso.progress += 0.45 * dt;
       const t = Math.min(iso.progress, 1);
-      const targetY = chamberCy + iso.stream.offsetY;
+      const unit = this.units[iso.unitIndex] || this.getActiveUnit();
       const wave = Math.sin(iso.phase * iso.stream.waveFreq) * iso.stream.waveAmp;
 
-      iso.x = flask.x + (chamberCx - flask.x) * t + wave;
-      iso.y = flask.y + 16 + (targetY - (flask.y + 16)) * t;
+      iso.x = flask.x + (unit.x - flask.x) * t + wave;
+      iso.y = flask.y + 16 + (unit.y - (flask.y + 16)) * t;
 
       if (t >= 1) {
         iso.stage = "guided";
         const speed = this.getCurrentLevel().particleSpeed;
-        iso.vx = Math.cos(this.valveAngle) * speed;
-        iso.vy = Math.sin(this.valveAngle) * speed;
+        iso.vx = Math.cos(unit.angle) * speed;
+        iso.vy = Math.sin(unit.angle) * speed;
         this.spawnBurst(iso.x, iso.y, GAME_CONFIG.colors.alembicCore, 6);
       }
     } else if (iso.stage === "guided") {
@@ -445,35 +459,41 @@ export class AlembicMachine {
     ctx.fill();
     ctx.stroke();
 
-    // Rotatable alembic processing nozzle / guide
-    ctx.translate(cx, cy);
-    ctx.rotate(this.valveAngle);
+    // Render each alembic processing unit
+    for (let i = 0; i < this.units.length; i++) {
+      const unit = this.units[i];
+      const isActive = i === this.activeUnitIndex;
 
-    ctx.strokeStyle = alembicCore;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
-    ctx.stroke();
+      ctx.save();
+      ctx.translate(unit.x, unit.y);
+      ctx.rotate(unit.angle);
 
-    // Aiming guide line
-    ctx.strokeStyle = "rgba(41, 240, 181, 0.35)";
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(26, 0);
-    ctx.lineTo(130, 0);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.strokeStyle = isActive ? alembicCore : GAME_CONFIG.colors.alembicRing;
+      ctx.lineWidth = isActive ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.stroke();
 
-    // Directional nozzle tip
-    ctx.fillStyle = isotopeVolatile;
-    ctx.beginPath();
-    ctx.moveTo(36, 0);
-    ctx.lineTo(20, -8);
-    ctx.lineTo(20, 8);
-    ctx.closePath();
-    ctx.fill();
+      if (isActive) {
+        ctx.strokeStyle = "rgba(41, 240, 181, 0.35)";
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(22, 0);
+        ctx.lineTo(130, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
-    ctx.restore();
+      ctx.fillStyle = isActive ? isotopeVolatile : GAME_CONFIG.colors.textMuted;
+      ctx.beginPath();
+      ctx.moveTo(32, 0);
+      ctx.lineTo(16, -7);
+      ctx.lineTo(16, 7);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   drawPathways(ctx) {

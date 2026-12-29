@@ -41,6 +41,16 @@ function bindInput() {
     if (key === "p") {
       state.paused = !state.paused;
     }
+    if (key === "tab") {
+      event.preventDefault();
+      alembic.switchUnit();
+    }
+    if (key === "1") {
+      alembic.switchUnit(0);
+    }
+    if (key === "2") {
+      alembic.switchUnit(1);
+    }
     if (key === " " && state.levelComplete) {
       advanceLevel();
     }

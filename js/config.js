@@ -84,6 +84,10 @@ export const GAME_CONFIG = {
   alembicLayout: {
     flask: { x: 240, y: 420, radius: 74, neckWidth: 44, neckHeight: 68 },
     vaporChamber: { x: 450, y: 230, width: 220, height: 150 },
+    alembicUnits: [
+      { id: 0, label: "UNIT 1", x: 450, y: 265, angle: -0.25 },
+      { id: 1, label: "UNIT 2", x: 450, y: 345, angle: 0.25 },
+    ],
     streams: [
       { id: "upper", offsetY: -42, waveAmp: 8, waveFreq: 1.1 },
       { id: "center", offsetY: 0, waveAmp: 5, waveFreq: 0.9 },
